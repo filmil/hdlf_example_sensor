@@ -74,8 +74,18 @@ def svg(model):
         % (num(w), num(h), num(w), num(h)),
         '<rect x="0" y="0" width="%s" height="%s" fill="#ffffff"/>' % (num(w), num(h)),
     ]
-    # Bottom up: each layer's copper, then the slab above it.
+    # Bottom up: each layer's copper, then the slab above it; the vias go
+    # in before the top layer's copper, which covers their tops.
+    def vias():
+        for hole in model["holes"]:
+            zs = [z_of[layer] for layer in hole["layers"] if layer in z_of] or [z_lo, z_hi]
+            a, c = pt(hole["x"], hole["y"], min(zs)), pt(hole["x"], hole["y"], max(zs))
+            out.append('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#5a4a2a" stroke-width="%s"/>'
+                       % (*a.split(","), *c.split(","), num(max(hole["drill"], 0.2))))
+
     for i, layer in enumerate(copper):
+        if i == len(copper) - 1:
+            vias()
         for s in model["shapes"]:
             if s["layer"] == layer["name"]:
                 out.append(poly(s["points"], layer["z"], fill(s)))
@@ -88,18 +98,14 @@ def svg(model):
                     pt(xa, ya, za), pt(xb, yb, za), pt(xb, yb, zb), pt(xa, ya, zb), SLAB_FILL, SLAB_OPACITY)
                 out.append(side)
             out.append(poly(box, zb, SLAB_FILL, ' fill-opacity="%s" stroke="#8a7a4a" stroke-width="0.05"' % SLAB_OPACITY))
-    # The vias: barrels as thick lines through every layer they join.
-    for hole in model["holes"]:
-        zs = [z_of[layer] for layer in hole["layers"] if layer in z_of] or [z_lo, z_hi]
-        a, c = pt(hole["x"], hole["y"], min(zs)), pt(hole["x"], hole["y"], max(zs))
-        out.append('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#5a4a2a" stroke-width="%s"/>'
-                   % (*a.split(","), *c.split(","), num(max(hole["drill"], 0.2))))
-    # The ports: from the pad down to the copper below it (kicad_em_sim
-    # measures each pad against the nearest copper layer away from it).
+    # The ports: from the pad to its reference pad along the layer, or else
+    # down to the copper below it (kicad_em_sim measures such a pad against
+    # the nearest copper layer away from it).
     for p in model["ports"]:
         z = z_of[p["layer"]]
-        if "ref_pad" in p:
-            # Against a reference pad: along the layer, to that pad.
+        if p.get("ref_pad"):
+            # Against a reference pad: along the layer (kicad_em_model puts
+            # it on the port's), to that pad.
             a, c = pt(p["x"], p["y"], z), pt(p["ref_x"], p["ref_y"], z)
         else:
             below = [zz for zz in z_of.values() if zz < z] or [zz for zz in z_of.values() if zz > z]

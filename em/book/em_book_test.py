@@ -3,32 +3,17 @@
 
 Tagged fdtd: it needs the solver's run. The tables agree with the sim's
 own Touchstone file and TDR; the result is passive and the port does not
-float; the figures are the book's widths, small, and have no text.
+float. em_figures_test checks the figures, which need no solver.
 """
 
 import os
-import struct
 import unittest
 
 import em_tables
 
-# The figures' widths in the book, px: half and full.
-WIDTH = 700
-FULL_WIDTH = 1350
-MAX_BYTES = 300 * 1024
-
-
 def rows(path):
     with open(path, encoding="utf-8") as f:
         return [line.rstrip("\n").split("\t") for line in f]
-
-
-def png_size(path):
-    with open(path, "rb") as f:
-        head = f.read(24)
-    if head[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError("%s: not a PNG" % path)
-    return struct.unpack(">II", head[16:24])
 
 
 class BookTest(unittest.TestCase):
@@ -59,7 +44,7 @@ class BookTest(unittest.TestCase):
         # infinite impedance (S11 exactly 1).
         with open(os.path.join(self.sim, "report.md"), encoding="utf-8") as f:
             self.assertNotIn("no modelled copper under", f.read())
-        self.assertLess(abs(self.S[0][0][0]), 0.9999)
+        self.assertGreater(abs(self.S[0][0][0] - 1), 1e-3, "S11 at 100 MHz is 1: an open circuit")
         z = em_tables.zin(self.S[0][0][0], self.z0)
         self.assertLess(z.imag, 0, "D+ at 100 MHz should look capacitive: %s" % z)
 
@@ -71,14 +56,6 @@ class BookTest(unittest.TestCase):
         self.assertEqual(got[1:], rows(os.path.join(self.sim, "tdr.tsv"))[1:])
         setup = dict(rows(self.out["setup.tsv"])[1:])
         self.assertEqual((setup["ports"], setup["points"]), ("1", "60"))
-
-    def test_figures(self):
-        for name, width in [("structure", WIDTH), ("model3d", FULL_WIDTH)]:
-            for ext in [".svg", ".png"]:
-                self.assertLess(os.path.getsize(self.out[name + ext]), MAX_BYTES, name + ext)
-            with open(self.out[name + ".svg"], encoding="utf-8") as f:
-                self.assertNotIn("<text", f.read(), name)
-            self.assertEqual(png_size(self.out[name + ".png"])[0], width, name)
 
 
 if __name__ == "__main__":

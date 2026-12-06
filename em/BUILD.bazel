@@ -37,7 +37,8 @@ kicad_em_model(
 
 # 100 MHz to 6 GHz in 100 MHz steps (a grid that starts at its step, which
 # the TDR needs). GND is traces, not a pour, so the model spans the whole
-# board: cells of at most 0.5 mm keep the run to about 3 minutes on eph4.
+# board: cells of at most 0.5 mm keep the run to about 3 minutes (eph4,
+# 2 threads).
 # The mesh still has lines at each copper edge.
 kicad_em_sim(
     name = "usb_se_sim",

@@ -2,6 +2,7 @@
 """The book tools on made-up input: no openEMS run, so CI runs it."""
 
 import os
+import re
 import tempfile
 import unittest
 
@@ -63,6 +64,15 @@ class TouchstoneTest(unittest.TestCase):
             n, _, freqs, S = em_tables.read_touchstone(path)
         self.assertEqual((n, freqs, S[0]), (1, [1e8, 2e8], [[complex(0.5, 0.25)]]))
 
+    def test_bad_options(self):
+        with tempfile.TemporaryDirectory() as d:
+            for opts in ["# Hz S RI R", "# Hz S RI R 50 extra", "# Hz S MA R 50"]:
+                path = os.path.join(d, "x.s1p")
+                with open(path, "w") as f:
+                    f.write(opts + "\n1e8 0.5 0\n")
+                with self.assertRaises(ValueError, msg=opts):
+                    em_tables.read_touchstone(path)
+
     def test_bad_count(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.s2p")
@@ -91,6 +101,14 @@ class TablesTest(unittest.TestCase):
                              [["t_ps", "a", "b"], ["-1.000", "100.0000", "99.0000"]])
             with self.assertRaises(ValueError):
                 list(em_tables.renamed(path, ["t_ps", "a"]))
+            # A short row, and an empty file.
+            with open(path, "w") as f:
+                f.write("t_ps\tZ_P1\n-1.000\n")
+            with self.assertRaises(ValueError):
+                list(em_tables.renamed(path, ["t_ps", "a"]))
+            open(path, "w").close()
+            with self.assertRaises(ValueError):
+                list(em_tables.renamed(path, ["t_ps", "a"]))
 
     def test_no_negative_zero(self):
         self.assertEqual(em_tables.fmt(-0.0001, 3), "0.000")
@@ -98,10 +116,17 @@ class TablesTest(unittest.TestCase):
 
     def test_setup(self):
         rows = dict(list(em_tables.setup_rows(REPORT))[1:])
-        self.assertEqual(rows["mesh_cells"], "2689008")
-        self.assertEqual(rows["steps"], "20000")
-        self.assertEqual(rows["simulated_ps"], "2877")
-        self.assertEqual(rows["ports"], "4")
+        self.assertEqual(rows, {
+            "f_start_ghz": "0.1", "f_stop_ghz": "6", "points": "60",
+            "mesh_cells": "2689008", "mesh_max_mm": "0.25", "air_mm": "4",
+            "steps": "20000", "tdr_rise_ps": "161", "simulated_ps": "2877", "ports": "4",
+        })
+
+    def test_setup_one_port_and_fractions(self):
+        # "1 port" and fractional times read too.
+        report = REPORT.replace("4 ports", "1 port").replace("2877 ps", "2877.5 ps")
+        rows = dict(list(em_tables.setup_rows(report))[1:])
+        self.assertEqual((rows["ports"], rows["simulated_ps"]), ("1", "2877.5"))
 
     def test_setup_missing(self):
         with self.assertRaises(ValueError):
@@ -139,9 +164,15 @@ class StructureTest(unittest.TestCase):
         # A line from the pad (1.5, 1.5 in the drawing) to the reference
         # pad, 2 mm lower (3.5).
         self.assertIn('x1="1.500" y1="1.500" x2="1.500" y2="3.500"', s)
-        # In 3D, along the layer: both ends at the same height above.
+        # In 3D, along the layer: from the pad to the reference pad, both
+        # projected at the top layer's height.
         s3 = model3d_svg.svg(m)
-        self.assertEqual(s3.count("<line"), 2)
+        (u1, v1), (u2, v2) = model3d_svg.project(1, 4, 1.6), model3d_svg.project(1, 2, 1.6)
+        # The line's two ends differ as the projections of the two pads do.
+        line = [l for l in s3.splitlines() if l.startswith("<line") and 'stroke="#000000"' in l][0]
+        x1, y1, x2, y2 = [float(v) for v in re.findall(r'[xy][12]="([-\d.]+)"', line)]
+        self.assertAlmostEqual(x2 - x1, u2 - u1, places=2)
+        self.assertAlmostEqual(-(y2 - y1), v2 - v1, places=2)
 
 
 class Model3dTest(unittest.TestCase):

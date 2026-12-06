@@ -60,7 +60,8 @@ genrule(
     name = "structure_map",
     srcs = ["//em:usb_se_model"],
     outs = ["structure_map.svg"],
-    cmd = "for f in $(execpaths //em:usb_se_model); do case $$f in *.json) m=$$f ;; esac; done; " +
+    cmd = "m=$$(for f in $(execpaths //em:usb_se_model); do case $$f in *.json) echo $$f ;; esac; done); " +
+          "[ $$(echo \"$$m\" | wc -w) = 1 ] || { echo \"want one model .json, got: $$m\" >&2; exit 1; }; " +
           "$(execpath :structure_svg) --model $$m --out $@",
     tools = [":structure_svg"],
 )
@@ -77,7 +78,8 @@ genrule(
     name = "model3d_map",
     srcs = ["//em:usb_se_model"],
     outs = ["model3d_map.svg"],
-    cmd = "for f in $(execpaths //em:usb_se_model); do case $$f in *.json) m=$$f ;; esac; done; " +
+    cmd = "m=$$(for f in $(execpaths //em:usb_se_model); do case $$f in *.json) echo $$f ;; esac; done); " +
+          "[ $$(echo \"$$m\" | wc -w) = 1 ] || { echo \"want one model .json, got: $$m\" >&2; exit 1; }; " +
           "$(execpath :model3d_svg) --model $$m --out $@",
     tools = [":model3d_svg"],
 )
@@ -112,7 +114,21 @@ py_test(
     main = "em_book_unit_test.py",
 )
 
-# The tables against the sim's own files, and the figure's size.
+# The figures: their widths, sizes, no text, copper and the port. No
+# solver, so CI runs it.
+py_test(
+    name = "em_figures_test",
+    size = "small",
+    srcs = ["em_figures_test.py"],
+    data = [
+        ":model3d",
+        ":structure",
+    ],
+    env = {"FIGURES": "$(rootpaths :model3d) $(rootpaths :structure)"},
+    main = "em_figures_test.py",
+)
+
+# The tables against the sim's own files.
 py_test(
     name = "em_book_test",
     size = "small",

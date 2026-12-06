@@ -70,7 +70,7 @@ def svg(model):
         out.append('<circle cx="%s" cy="%s" r="%s" fill="#ffffff"/>' % (x, y, num(hole["drill"] / 2)))
     for p in model["ports"]:
         x, y = pt(p["x"], p["y"]).split(",")
-        if "ref_pad" in p:
+        if p.get("ref_pad"):
             # A port to a reference pad: a line from its pad to that pad.
             rx, ry = pt(p["ref_x"], p["ref_y"]).split(",")
             out.append('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#000000" stroke-width="0.15"/>' % (x, y, rx, ry))

@@ -46,7 +46,7 @@ def read_touchstone(path):
                 continue
             if line.startswith("#"):
                 opts = line[1:].upper().split()
-                if opts[:3] != ["HZ", "S", "RI"] or opts[3] != "R":
+                if len(opts) != 5 or opts[:4] != ["HZ", "S", "RI", "R"]:
                     raise ValueError("%s: options %r, want Hz S RI R <z0>" % (path, line))
                 z0 = float(opts[4])
                 continue
@@ -105,12 +105,17 @@ def renamed(path, names):
     """A sim's tdr.tsv, its header replaced by names, its rows as they are."""
     with open(path, encoding="utf-8") as f:
         lines = f.read().splitlines()
+    if len(lines) < 2:
+        raise ValueError("%s: no data" % path)
     head = lines[0].split("\t")
     if len(head) != len(names):
         raise ValueError("%s: %d columns, want %d" % (path, len(head), len(names)))
     yield names
-    for line in lines[1:]:
-        yield line.split("\t")
+    for n, line in enumerate(lines[1:], 2):
+        row = line.split("\t")
+        if len(row) != len(names):
+            raise ValueError("%s:%d: %d columns, want %d" % (path, n, len(row), len(names)))
+        yield row
 
 
 # What setup.tsv takes from report.md, by the lines kicad_em_sim writes.
@@ -118,9 +123,9 @@ REPORT = [
     (r"^\* Band: ([\d.]+) to ([\d.]+) GHz, (\d+) points\.", ["f_start_ghz", "f_stop_ghz", "points"]),
     (r"^\* Mesh: (\d+) cells, at most ([\d.]+) mm; ([\d.]+) mm of air", ["mesh_cells", "mesh_max_mm", "air_mm"]),
     (r"^\* Each run takes (\d+) time steps\.", ["steps"]),
-    (r"^\* TDR: a step of (\d+) ps rise time .*, over the (\d+) ps each run simulated\.",
+    (r"^\* TDR: a step of ([\d.]+) ps rise time .*, over the ([\d.]+) ps each run simulated\.",
      ["tdr_rise_ps", "simulated_ps"]),
-    (r"^openEMS FDTD, (\d+) ports", ["ports"]),
+    (r"^openEMS FDTD, (\d+) ports?\b", ["ports"]),
 ]
 
 
