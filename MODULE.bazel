@@ -17,6 +17,10 @@ bazel_dep(name = "hdlf_rules_brep", version = "0.0.1")
 bazel_dep(name = "hdlf_rules_fab", version = "0.0.1")
 bazel_dep(name = "hdlf_rules_cam", version = "0.2.0")
 
+# openEMS: the USB pair's S-parameters, impedance and TDR (//em), and the
+# book's openEMS chapter's tables and figures from them (//em/book).
+bazel_dep(name = "hdlf_rules_em", version = "0.1.1")
+
 # A regular dependency, not a dev one: the root BUILD.bazel loads its
 # build_test, and a module that depends on this one (the book) must be able
 # to load that package (issue #11).
