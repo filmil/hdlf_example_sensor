@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The openEMS chapter's tables and figure for bazel-cad-book (ch. 14),
+# from //em, as //pcb/book does for the fab chapter. The book draws the
+# plots in TikZ from the tables; the figure is the model's copper. See
+# README.md.
+load("@hdlf_rules_netlist//netlist:defs.bzl", "determinism_test")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//pcb/book:book.bzl", "svg_png")
+
+package(default_visibility = ["//visibility:public"])
+
+# The book's widths, px: half and full.
+_HALF = 700
+
+_FULL = 1350
+
+py_binary(
+    name = "em_tables",
+    srcs = ["em_tables.py"],
+    main = "em_tables.py",
+)
+
+py_binary(
+    name = "structure_svg",
+    srcs = ["structure_svg.py"],
+    main = "structure_svg.py",
+)
+
+py_binary(
+    name = "model3d_svg",
+    srcs = [
+        "model3d_svg.py",
+        "structure_svg.py",
+    ],
+    imports = ["."],
+    main = "model3d_svg.py",
+)
+
+# The S-parameter, impedance, TDR and setup tables. They need the
+# solver's run: tagged fdtd, like it.
+genrule(
+    name = "tables",
+    srcs = ["//em:usb_se_sim"],
+    outs = [
+        "impedance.tsv",
+        "s_params.tsv",
+        "setup.tsv",
+        "tdr_se.tsv",
+    ],
+    cmd = "$(execpath :em_tables) --sim $(execpath //em:usb_se_sim) --out_dir $(RULEDIR)",
+    tags = ["fdtd"],
+    tools = [":em_tables"],
+)
+
+# What openEMS solves: the model's copper, from above. No solver, so the
+# default build makes it.
+genrule(
+    name = "structure_map",
+    srcs = ["//em:usb_se_model"],
+    outs = ["structure_map.svg"],
+    cmd = "m=$$(for f in $(execpaths //em:usb_se_model); do case $$f in *.json) echo $$f ;; esac; done); " +
+          "[ $$(echo \"$$m\" | wc -w) = 1 ] || { echo \"want one model .json, got: $$m\" >&2; exit 1; }; " +
+          "$(execpath :structure_svg) --model $$m --out $@",
+    tools = [":structure_svg"],
+)
+
+svg_png(
+    name = "structure",
+    src = ":structure_map",
+    width = _HALF,
+)
+
+# The same model in 3D: the layers, the slab between them, the vias and
+# the ports, the thickness drawn larger. Full width.
+genrule(
+    name = "model3d_map",
+    srcs = ["//em:usb_se_model"],
+    outs = ["model3d_map.svg"],
+    cmd = "m=$$(for f in $(execpaths //em:usb_se_model); do case $$f in *.json) echo $$f ;; esac; done); " +
+          "[ $$(echo \"$$m\" | wc -w) = 1 ] || { echo \"want one model .json, got: $$m\" >&2; exit 1; }; " +
+          "$(execpath :model3d_svg) --model $$m --out $@",
+    tools = [":model3d_svg"],
+)
+
+svg_png(
+    name = "model3d",
+    src = ":model3d_map",
+    width = _FULL,
+)
+
+filegroup(
+    name = "book_outputs",
+    srcs = [
+        ":model3d",
+        ":structure",
+        ":tables",
+    ],
+    tags = ["fdtd"],
+)
+
+# The tools on made-up input; no solver, so CI runs it.
+py_test(
+    name = "em_book_unit_test",
+    size = "small",
+    srcs = [
+        "em_book_unit_test.py",
+        "em_tables.py",
+        "model3d_svg.py",
+        "structure_svg.py",
+    ],
+    imports = ["."],
+    main = "em_book_unit_test.py",
+)
+
+# The figures: their widths, sizes, no text, copper and the port. No
+# solver, so CI runs it.
+py_test(
+    name = "em_figures_test",
+    size = "small",
+    srcs = ["em_figures_test.py"],
+    data = [
+        ":model3d",
+        ":structure",
+    ],
+    env = {"FIGURES": "$(rootpaths :model3d) $(rootpaths :structure)"},
+    main = "em_figures_test.py",
+)
+
+# The tables against the sim's own files.
+py_test(
+    name = "em_book_test",
+    size = "small",
+    srcs = [
+        "em_book_test.py",
+        "em_tables.py",
+    ],
+    data = [
+        ":book_outputs",
+        "//em:usb_se_sim",
+    ],
+    env = {
+        "BOOK_FILES": "$(rootpaths :book_outputs)",
+        "SIM_DIR": "$(rootpath //em:usb_se_sim)",
+    },
+    imports = ["."],
+    main = "em_book_test.py",
+    tags = ["fdtd"],
+)
+
+# The same bytes from two configurations. It solves twice.
+determinism_test(
+    name = "em_book_determinism_test",
+    size = "large",
+    tags = ["fdtd"],
+    target = ":book_outputs",
+)

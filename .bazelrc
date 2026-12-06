@@ -26,3 +26,12 @@ try-import %workspace%/user.bazelrc
 # The firmware's crates come from this repository's mirror first
 # (bazel_downloader.cfg, tools/mirror).
 common --downloader_config=bazel_downloader.cfg
+
+# The targets that run openEMS's FDTD solver (//em) are tagged "fdtd": they
+# take minutes, so the default build and test, and CI's `bazel test //...`,
+# leave them out. `--config=fdtd` builds and tests only them, as in
+# hdlf_rules_em.
+build --build_tag_filters=-fdtd
+test --test_tag_filters=-fdtd
+build:fdtd --build_tag_filters=fdtd
+test:fdtd --test_tag_filters=fdtd

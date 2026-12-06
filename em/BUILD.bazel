@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The USB pair in openEMS (hdlf_rules_em): D+'s S-parameter, input
+# impedance and TDR, solved from the routed board. The solver takes
+# minutes, so its targets are tagged fdtd, which the default build and
+# test leave out (.bazelrc); build them with --config=fdtd.
+load("@hdlf_rules_em//em:defs.bzl", "kicad_em_model", "kicad_em_sim")
+
+package(default_visibility = ["//visibility:public"])
+
+# USB_DP and USB_DM from the ESD part (U4: D+ on pin 4, D- on 6) to the
+# microcontroller (U1: PA12 on pin 18, PA11 on 17), with GND. The board is
+# 1.6 mm FR-4: 1.51 mm of dielectric between the two copper layers
+# (JLCPCB's two-layer stackup).
+#
+# The board has no plane under these pads (GND is traces), so a port
+# measured against the copper under its pad would float. The port names a
+# reference pad instead: D+ at the ESD part against that part's own GND
+# pin (U4.4 to U4.2, with no pin in between), 50 ohm. D+ on its own
+# depends on the ground under it entirely, so this is what a ground pour
+# changes most. (Differential ports, U4.4:U4.6 and U1.18:U1.17, read as
+# open circuits on this board, for a reason not yet found:
+# https://github.com/filmil/bazel_rules_em/issues/16.)
+kicad_em_model(
+    name = "usb_se_model",
+    dielectrics = ["1.51mm 4.5 0.02"],
+    nets = [
+        "GND",
+        "USB_DM",
+        "USB_DP",
+    ],
+    pcb = "//pcb:sensor",
+    ports = {
+        "P1": "U4.4:U4.2",
+    },
+)
+
+# 100 MHz to 6 GHz in 100 MHz steps (a grid that starts at its step, which
+# the TDR needs). GND is traces, not a pour, so the model spans the whole
+# board: cells of at most 0.5 mm keep the run to about 3 minutes (eph4,
+# 2 threads).
+# The mesh still has lines at each copper edge.
+kicad_em_sim(
+    name = "usb_se_sim",
+    f_start = "100MHz",
+    f_stop = "6GHz",
+    mesh_mm = "0.5",
+    model = ":usb_se_model",
+    points = 60,
+    tags = ["fdtd"],
+)
