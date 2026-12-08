@@ -1,0 +1,11 @@
+key	value
+f_start_ghz	0.1
+f_stop_ghz	6
+points	60
+mesh_cells	328878
+mesh_max_mm	0.5
+air_mm	4
+steps	20000
+tdr_rise_ps	161
+simulated_ps	5169
+ports	1
