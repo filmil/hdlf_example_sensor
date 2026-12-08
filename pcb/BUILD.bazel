@@ -194,6 +194,44 @@ kicad_drc_test(
     pcb = ":pcb_nopour",
 )
 
+# The no-pour board's own checks, so that before and after differ only by
+# the pour: its pads' nets, and its USB pair as the board's.
+netlist_parity_test(
+    name = "parity_nopour_test",
+    size = "small",
+    board = ":sensor_nopour",
+    netlist = "//elec:netlist",
+)
+
+py_test(
+    name = "usb_pair_nopour_test",
+    size = "small",
+    srcs = ["pair_test.py"],
+    args = ["$(rootpath :sensor_nopour)"],
+    data = [":sensor_nopour"],
+    main = "pair_test.py",
+    deps = [":pcb_lib"],
+)
+
+# The board has its GND pour, filled (not only routed GND tracks), and the
+# board without it has none.
+py_test(
+    name = "pour_test",
+    size = "small",
+    srcs = ["pour_test.py"],
+    args = [
+        "$(rootpath :sensor)",
+        "$(rootpath :sensor_nopour)",
+        "$(rootpath :fill_report)",
+    ],
+    data = [
+        ":fill_report",
+        ":sensor",
+        ":sensor_nopour",
+    ],
+    main = "pour_test.py",
+)
+
 # The board: sensor.kicad_pcb, routed and its pour filled.
 kicad_pcb(
     name = "pcb",
@@ -254,6 +292,9 @@ kicad_render(
     footprints = "@kicad_libs//:footprints",
     mech = _MECH,
     netlist = "//elec:netlist",
+    # The parity test reads the pads' nets only; no pour, so that it
+    # cannot add a net back.
+    pour = False,
     project = "bad_%s.kicad_pro" % bad,
 ) for bad in [
     "missing_net",

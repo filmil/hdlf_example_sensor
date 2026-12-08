@@ -155,6 +155,17 @@ py_test(
     tags = ["fdtd"],
 ) for v, s in _VARIANTS.items()]
 
+# Before against after: the same setup, and the pour shows.
+py_test(
+    name = "em_compare_test",
+    size = "small",
+    srcs = ["em_compare_test.py"],
+    data = [":tables_" + v for v in _VARIANTS],
+    env = {"BOOK_FILES": " ".join(["$(rootpaths :tables_" + v + ")" for v in _VARIANTS])},
+    main = "em_compare_test.py",
+    tags = ["fdtd"],
+)
+
 # The same bytes from two configurations. It solves twice.
 determinism_test(
     name = "em_book_determinism_test",

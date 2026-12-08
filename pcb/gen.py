@@ -235,7 +235,9 @@ def pour(board, net, layer, pts, name):
     """A copper pour of net on layer over the polygon pts, unfilled:
     kicad_fill_zones fills it after routing. Pads of its net join it with
     thermal spokes; the keep-outs (screw heads, under the sensor) stay
-    clear of it."""
+    clear of it. Its clearance (0.3 mm), least width (0.25 mm) and thermal
+    gap and spokes (0.5 mm) are its own minimums: the filler keeps the
+    larger of each and JLCPCB's rules (:jlcpcb_rules)."""
     board.items.append(L(
         "zone", L("net", A(str(board.net(net)))), L("net_name", Q(net)), L("layer", Q(layer)),
         L("uuid", Q(board.uuid())), L("name", Q(name)), L("hatch", A("edge"), A("0.5")),

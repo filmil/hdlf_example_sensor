@@ -46,6 +46,17 @@ class FiguresTest(unittest.TestCase):
             self.assertIn('stroke="#000000" stroke-width="0.15"/>', svg, name)
             self.assertEqual(png_size(self.out[name + ".png"])[0], width, name)
 
+    def test_before_and_after_differ(self):
+        # The after model has the pour, the before GND traces: the
+        # drawings differ. (Not by size: the pour is one polygon of few
+        # points, the traces many.)
+        for fig in WIDTHS:
+            with open(self.out["before/%s.svg" % fig], encoding="utf-8") as f:
+                before = f.read()
+            with open(self.out["after/%s.svg" % fig], encoding="utf-8") as f:
+                after = f.read()
+            self.assertNotEqual(before, after, fig)
+
 
 if __name__ == "__main__":
     unittest.main()

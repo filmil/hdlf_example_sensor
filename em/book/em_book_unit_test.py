@@ -73,6 +73,20 @@ class TouchstoneTest(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=opts):
                     em_tables.read_touchstone(path)
 
+    def test_main_name_and_out_dir(self):
+        # --name picks <name>.s1p; --out_dir is made if missing.
+        with tempfile.TemporaryDirectory() as d:
+            sim = os.path.join(d, "sim")
+            os.mkdir(sim)
+            touchstone(sim, "usb_se_sim_nopour", 1, [(1e8, [[0.5 + 0j]])])
+            with open(os.path.join(sim, "tdr.tsv"), "w") as f:
+                f.write("t_ps\tZ_P1\n-1.000\t50.0000\n")
+            with open(os.path.join(sim, "report.md"), "w") as f:
+                f.write(REPORT.replace("4 ports", "1 port"))
+            out = os.path.join(d, "x", "before")
+            em_tables.main(["--sim", sim, "--name", "usb_se_sim_nopour", "--out_dir", out])
+            self.assertEqual(sorted(os.listdir(out)), ["impedance.tsv", "s_params.tsv", "setup.tsv", "tdr_se.tsv"])
+
     def test_bad_count(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "x.s2p")
