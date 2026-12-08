@@ -3,6 +3,7 @@
 
 def _pcb_files_impl(ctx):
     fps = ctx.files.footprints
+
     # Each footprint is <root>/<library>.pretty/<name>.kicad_mod; gen.py
     # takes <root>.
     roots = {}
@@ -22,6 +23,8 @@ def _pcb_files_impl(ctx):
     args.add("--pro", ctx.outputs.project)
     if ctx.attr.bad:
         args.add("--bad", ctx.attr.bad)
+    if not ctx.attr.pour:
+        args.add("--no_pour")
     ctx.actions.run(
         executable = ctx.executable._gen,
         arguments = [args],
@@ -42,6 +45,11 @@ pcb_files = rule(
         "bad": attr.string(
             doc = "A known-bad PCB for the parity test: missing_net or short.",
             values = ["", "missing_net", "short"],
+        ),
+        "pour": attr.bool(
+            doc = "The GND pour on B.Cu, unfilled (kicad_fill_zones fills it after routing). " +
+                  "False gives the board without it, ch. 14's before.",
+            default = True,
         ),
         "board": attr.output(mandatory = True),
         "project": attr.output(mandatory = True),

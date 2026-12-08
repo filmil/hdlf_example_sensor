@@ -231,6 +231,21 @@ def keepout(board, name, layer, pts):
     ))
 
 
+def pour(board, net, layer, pts, name):
+    """A copper pour of net on layer over the polygon pts, unfilled:
+    kicad_fill_zones fills it after routing. Pads of its net join it with
+    thermal spokes; the keep-outs (screw heads, under the sensor) stay
+    clear of it."""
+    board.items.append(L(
+        "zone", L("net", A(str(board.net(net)))), L("net_name", Q(net)), L("layer", Q(layer)),
+        L("uuid", Q(board.uuid())), L("name", Q(name)), L("hatch", A("edge"), A("0.5")),
+        L("connect_pads", L("clearance", A("0.3"))), L("min_thickness", A("0.25")),
+        L("filled_areas_thickness", A("no")),
+        L("fill", L("thermal_gap", A("0.5")), L("thermal_bridge_width", A("0.5"))),
+        L("polygon", L("pts", *[L("xy", A(num(board.kx(x))), A(num(board.ky(y)))) for x, y in pts])),
+    ))
+
+
 LAYERS = """	(layers
 		(0 "F.Cu" signal)
 		(2 "B.Cu" signal)
@@ -282,7 +297,7 @@ BAD = {
 }
 
 
-def build(mech, comps, pads, libdir, bad):
+def build(mech, comps, pads, libdir, bad, with_pour=True):
     board = Board(mech, "hdlf_example_sensor pcb")
     B = mech["BOARD"]
     length, width = B["length"], B["width"]
@@ -341,6 +356,12 @@ def build(mech, comps, pads, libdir, bad):
     for s in placement.slots(mech):
         slot(board, *s)
 
+    # A GND pour over the whole bottom layer, for the USB pair's return
+    # current (bazel-cad-book ch. 14 shows the board before and after it).
+    # The board edge's clearance trims it; the keep-outs above stay clear.
+    if with_pour:
+        pour(board, "GND", "B.Cu", [(0, 0), (length, 0), (length, width), (0, width)], "GND pour")
+
 
     out = ["(kicad_pcb\n\t(version 20241229)\n\t(generator \"hdlf_example_sensor\")\n\t(generator_version \"9.0\")\n",
            "\t(general\n\t\t(thickness %s)\n\t\t(legacy_teardrops no)\n\t)\n\t(paper \"A4\")\n" % num(B["thickness"]),
@@ -362,12 +383,13 @@ def main(argv):
     p.add_argument("--pcb", required=True)
     p.add_argument("--pro", required=True)
     p.add_argument("--bad", default="", choices=["", "missing_net", "short"])
+    p.add_argument("--no_pour", action="store_true", help="the board without its GND pour")
     a = p.parse_args(argv)
     if not a.pro.endswith(".kicad_pro"):
         raise SystemExit("--pro %s: not a .kicad_pro" % a.pro)
     mech = json.load(open(a.mech, encoding="utf-8"))
     comps, pads = read_netlist(a.netlist)
-    text = build(mech, comps, pads, a.footprints, a.bad)
+    text = build(mech, comps, pads, a.footprints, a.bad, with_pour=not a.no_pour)
     with open(a.pcb, "w", encoding="utf-8") as f:
         f.write(text)
     name = os.path.basename(a.pro)[: -len(".kicad_pro")]

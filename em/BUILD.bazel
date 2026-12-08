@@ -13,14 +13,14 @@ package(default_visibility = ["//visibility:public"])
 # 1.6 mm FR-4: 1.51 mm of dielectric between the two copper layers
 # (JLCPCB's two-layer stackup).
 #
-# The board has no plane under these pads (GND is traces), so a port
-# measured against the copper under its pad would float. The port names a
+# The board had no plane under these pads (GND was traces), so a port
+# measured against the copper under its pad floated. The port names a
 # reference pad instead: D+ at the ESD part against that part's own GND
 # pin (U4.4 to U4.2, with no pin in between), 50 ohm. D+ on its own
 # depends on the ground under it entirely, so this is what a ground pour
 # changes most. (Differential ports, U4.4:U4.6 and U1.18:U1.17, read as
-# open circuits on this board, for a reason not yet found:
-# https://github.com/filmil/bazel_rules_em/issues/16.)
+# open circuits on this board, with its pour and without, for a reason not
+# yet found: https://github.com/filmil/bazel_rules_em/issues/16.)
 kicad_em_model(
     name = "usb_se_model",
     dielectrics = ["1.51mm 4.5 0.02"],
@@ -46,6 +46,33 @@ kicad_em_sim(
     f_stop = "6GHz",
     mesh_mm = "0.5",
     model = ":usb_se_model",
+    points = 60,
+    tags = ["fdtd"],
+)
+
+# The same, on the board without its GND pour (//pcb:sensor_nopour):
+# bazel-cad-book ch. 14's before. :usb_se_sim above is the board as it is,
+# with the pour: the after.
+kicad_em_model(
+    name = "usb_se_model_nopour",
+    dielectrics = ["1.51mm 4.5 0.02"],
+    nets = [
+        "GND",
+        "USB_DM",
+        "USB_DP",
+    ],
+    pcb = "//pcb:sensor_nopour",
+    ports = {
+        "P1": "U4.4:U4.2",
+    },
+)
+
+kicad_em_sim(
+    name = "usb_se_sim_nopour",
+    f_start = "100MHz",
+    f_stop = "6GHz",
+    mesh_mm = "0.5",
+    model = ":usb_se_model_nopour",
     points = 60,
     tags = ["fdtd"],
 )

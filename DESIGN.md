@@ -55,12 +55,21 @@ sources, so that none is copied by hand:
 * KiCad 9.0.9's footprint libraries, placed as the library has them.
 
 Where each part goes is a reviewed table, `pcb/placement.py`.
-The placed board has no copper. Freerouting routes it
+The placed board has no copper but a GND pour over the whole bottom
+layer, an unfilled zone that gen.py writes; the keep-outs (screw heads,
+under the sensor) stay clear of it. Freerouting routes the board
 (`kicad_autoroute` of hdlf_rules_kicad), with JLCPCB's clearance from the
-`fab_rules` file, into `sensor.kicad_pcb`. GND is tracks; the board has
-no copper pour (zone fill) in this version. The routing report,
-`sensor.routing.md` (`bazel build //pcb:routing_report`), lists each net's length on each layer, its tracks
-and its vias. The USB data pair runs on the top layer without vias, D+ and D- within
+`fab_rules` file. It leaves GND to the pour, a plane in its eyes, so the
+routing allows unrouted connections. Then `kicad_fill_zones` fills the
+pour with KiCad's own filler and the same rules, into `sensor.kicad_pcb`;
+`drc_test` fails if the pour leaves any pad unconnected. The pour gives
+the USB pair a plane to return over (bazel-cad-book ch. 14 shows the
+board before and after it). The fill report, `sensor.fill.md`
+(`bazel build //pcb:fill_report`), gives the pour's area. The board
+without the pour, GND as tracks, is still built as `//pcb:sensor_nopour`
+(and `:pcb_nopour`, with its own `drc_nopour_test`). The routing report,
+`sensor_routed.routing.md` (`bazel build //pcb:routing_report`), lists
+each net's length on each layer, its tracks and its vias. The USB data pair runs on the top layer without vias, D+ and D- within
 1 mm of each other from the receptacle to the microcontroller
 (`usb_pair_test`). Full Speed USB would take far more skew; the limit
 keeps the pair a pair when the placement changes.

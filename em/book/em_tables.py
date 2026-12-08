@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""em_tables --sim DIR --out_dir DIR: the openEMS chapter's tables, from
-//em:usb_se_sim's outputs.
+"""em_tables --sim DIR [--name NAME] --out_dir DIR: the openEMS chapter's
+tables, from a usb_se_sim's outputs (//em:usb_se_sim, the board with its
+GND pour, or //em:usb_se_sim_nopour, without).
 
 usb_se_sim's one port is D+ alone at the ESD part, against its GND pin,
 50 ohm. It writes:
@@ -153,12 +154,14 @@ def write(path, rows):
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--sim", required=True, help="usb_se_sim's output directory")
+    ap.add_argument("--sim", required=True, help="the kicad_em_sim's output directory")
+    ap.add_argument("--name", default="usb_se_sim", help="the sim's name, for its <name>.s1p")
     ap.add_argument("--out_dir", required=True)
     a = ap.parse_args(argv)
-    n, z0, freqs, S = read_touchstone(os.path.join(a.sim, "usb_se_sim.s1p"))
+    n, z0, freqs, S = read_touchstone(os.path.join(a.sim, a.name + ".s1p"))
     if n != 1:
         raise ValueError("%d ports, want 1" % n)
+    os.makedirs(a.out_dir, exist_ok=True)
     out = lambda name: os.path.join(a.out_dir, name)  # noqa: E731
     write(out("s_params.tsv"), s_params_rows(freqs, S))
     write(out("impedance.tsv"), impedance_rows(freqs, S, z0))

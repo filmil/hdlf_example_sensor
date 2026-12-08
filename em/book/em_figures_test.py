@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The openEMS chapter's figures, as built from //em:usb_se_model.
+"""The openEMS chapter's figures, before and after the GND pour, as built
+from //em:usb_se_model_nopour and //em:usb_se_model.
 
 No solver: they need only the model, so CI runs this. Each figure is its
 width in the book, under 300 KB, has no text, and shows copper and the
@@ -26,10 +27,13 @@ def png_size(path):
 class FiguresTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.out = {os.path.basename(p): p for p in os.environ["FIGURES"].split()}
+        # Keyed by <variant>/<file>, such as before/structure.png.
+        cls.out = {"/".join(p.split("/")[-2:]): p for p in os.environ["FIGURES"].split()}
 
     def test_figures(self):
-        for name, width in WIDTHS.items():
+        self.assertEqual(sorted({k.split("/")[0] for k in self.out}), ["after", "before"])
+        for (variant, fig), width in [((v, f), w) for v in ["after", "before"] for f, w in WIDTHS.items()]:
+            name = variant + "/" + fig
             for ext in [".svg", ".png"]:
                 self.assertLess(os.path.getsize(self.out[name + ext]), MAX_BYTES, name + ext)
             with open(self.out[name + ".svg"], encoding="utf-8") as f:

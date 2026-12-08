@@ -1,3 +1,5 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+
 # SPDX-License-Identifier: Apache-2.0
 #
 # The sensor board's PCB (issue #12; the parts are issue #5's). gen.py places the parts from the
@@ -6,9 +8,8 @@
 # 2-layer rules; the DRC with the same rules and netlist_parity_test decide
 # whether it is right.
 load("@hdlf_rules_fab//fab:defs.bzl", "fab_package", "fab_package_test", "fab_rules")
-load("@hdlf_rules_kicad//kicad:defs.bzl", "kicad_autoroute", "kicad_drc_test", "kicad_drill", "kicad_gerbers", "kicad_pcb", "kicad_pos", "kicad_render", "kicad_step")
+load("@hdlf_rules_kicad//kicad:defs.bzl", "kicad_autoroute", "kicad_drc_test", "kicad_drill", "kicad_fill_zones", "kicad_gerbers", "kicad_pcb", "kicad_pos", "kicad_render", "kicad_step")
 load("@hdlf_rules_netlist//netlist:defs.bzl", "determinism_test", "netlist_parity_test")
-load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
@@ -93,8 +94,8 @@ _MECH = json.encode({
     "holes": board_holes(),
 })
 
-# The placed board: parts, nets, outline, holes, slot and keep-outs; no
-# copper.
+# The placed board: parts, nets, outline, holes, slot and keep-outs, and
+# the GND pour on B.Cu, unfilled; no other copper.
 pcb_files(
     name = "placed_files",
     board = "placed.kicad_pcb",
@@ -115,18 +116,85 @@ kicad_pcb(
 
 # The copper, by Freerouting, with JLCPCB's clearance. Its report
 # (output group "report") lists each net's tracks, lengths and vias.
+# Freerouting leaves GND to its pour, a plane in its eyes, so GND stays
+# unrouted until the fill below; :drc_test fails if the pour leaves any
+# pad unconnected.
 kicad_autoroute(
-    name = "sensor",
+    name = "sensor_routed",
+    allow_unrouted = True,
     pcb = ":placed",
 )
 
 filegroup(
     name = "routing_report",
+    srcs = [":sensor_routed"],
+    output_group = "report",
+)
+
+kicad_pcb(
+    name = "routed",
+    board = ":sensor_routed",
+    design_rules = ":jlcpcb_rules",
+    netlist = "//elec:netlist",
+    project = "placed.kicad_pro",
+    deps = ["@kicad_libs//:standard"],
+)
+
+# The GND pour, filled by KiCad's own filler with JLCPCB's rules:
+# sensor.kicad_pcb, the board.
+kicad_fill_zones(
+    name = "sensor",
+    pcb = ":routed",
+)
+
+filegroup(
+    name = "fill_report",
     srcs = [":sensor"],
     output_group = "report",
 )
 
-# The board: sensor.kicad_pcb, routed.
+# The board without its pour (ch. 14's before), routed as the board was
+# before the pour: GND as tracks.
+pcb_files(
+    name = "placed_nopour_files",
+    board = "placed_nopour.kicad_pcb",
+    footprints = "@kicad_libs//:footprints",
+    mech = _MECH,
+    netlist = "//elec:netlist",
+    pour = False,
+    project = "placed_nopour.kicad_pro",
+)
+
+kicad_pcb(
+    name = "placed_nopour",
+    board = "placed_nopour.kicad_pcb",
+    design_rules = ":jlcpcb_rules",
+    netlist = "//elec:netlist",
+    project = "placed_nopour.kicad_pro",
+    deps = ["@kicad_libs//:standard"],
+)
+
+kicad_autoroute(
+    name = "sensor_nopour",
+    pcb = ":placed_nopour",
+)
+
+kicad_pcb(
+    name = "pcb_nopour",
+    board = ":sensor_nopour",
+    design_rules = ":jlcpcb_rules",
+    netlist = "//elec:netlist",
+    project = "placed_nopour.kicad_pro",
+    deps = ["@kicad_libs//:standard"],
+)
+
+kicad_drc_test(
+    name = "drc_nopour_test",
+    size = "small",
+    pcb = ":pcb_nopour",
+)
+
+# The board: sensor.kicad_pcb, routed and its pour filled.
 kicad_pcb(
     name = "pcb",
     board = ":sensor",
@@ -220,6 +288,7 @@ _SHORT_Y = str(100.0 + BOARD["width"] - (SENSOR["y"] - 1.4))
 
 spoiled_pcb(
     name = "bad_copper_short_board",
+    out = "bad_copper_short.kicad_pcb",
     board = ":sensor",
     end = [
         str(100.0 + SENSOR["x"]),
@@ -230,7 +299,6 @@ spoiled_pcb(
         "tracks_crossing",
     ],
     net = "I2C_SDA",
-    out = "bad_copper_short.kicad_pcb",
     out_project = "bad_copper_short.kicad_pro",
     project = "placed.kicad_pro",
     start = [
