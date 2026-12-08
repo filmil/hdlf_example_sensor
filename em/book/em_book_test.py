@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The openEMS chapter's tables and figures, as built from //em:usb_se_sim.
+"""One variant's tables (before or after the GND pour), as built from its
+usb_se_sim.
 
 Tagged fdtd: it needs the solver's run. The tables agree with the sim's
 own Touchstone file and TDR; the result is passive and the port does not
@@ -21,7 +22,8 @@ class BookTest(unittest.TestCase):
     def setUpClass(cls):
         cls.sim = os.environ["SIM_DIR"]
         cls.out = {os.path.basename(p): p for p in os.environ["BOOK_FILES"].split()}
-        cls.n, cls.z0, cls.freqs, cls.S = em_tables.read_touchstone(os.path.join(cls.sim, "usb_se_sim.s1p"))
+        cls.n, cls.z0, cls.freqs, cls.S = em_tables.read_touchstone(
+            os.path.join(cls.sim, os.environ["SIM_NAME"] + ".s1p"))
 
     def test_grid(self):
         # 100 MHz to 6 GHz in 100 MHz steps, against 50 ohm.

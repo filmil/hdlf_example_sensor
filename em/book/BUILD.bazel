@@ -38,65 +38,73 @@ py_binary(
     main = "model3d_svg.py",
 )
 
-# The S-parameter, impedance, TDR and setup tables. They need the
-# solver's run: tagged fdtd, like it.
-genrule(
-    name = "tables",
-    srcs = ["//em:usb_se_sim"],
-    outs = [
+# The board before its GND pour and after it (bazel-cad-book ch. 14): each
+# variant's tables and figures go to a directory of its own, with the same
+# file names in both, so that the book picks one by its directory.
+_VARIANTS = {
+    "after": "",  # the board: //pcb:sensor, with its pour
+    "before": "_nopour",  # //pcb:sensor_nopour
+}
+
+_JSON = ("m=$$(for f in $(execpaths //em:usb_se_model{s}); do case $$f in *.json) echo $$f ;; esac; done); " +
+         "[ $$(echo \"$$m\" | wc -w) = 1 ] || {{ echo \"want one model .json, got: $$m\" >&2; exit 1; }}; ")
+
+# The S-parameter, impedance, TDR and setup tables. They need the solver's
+# run: tagged fdtd, like it.
+[genrule(
+    name = "tables_" + v,
+    srcs = ["//em:usb_se_sim" + s],
+    outs = [v + "/" + f for f in [
         "impedance.tsv",
         "s_params.tsv",
         "setup.tsv",
         "tdr_se.tsv",
-    ],
-    cmd = "$(execpath :em_tables) --sim $(execpath //em:usb_se_sim) --out_dir $(RULEDIR)",
+    ]],
+    cmd = "$(execpath :em_tables) --sim $(execpath //em:usb_se_sim{s}) --name usb_se_sim{s} --out_dir $(RULEDIR)/{v}".format(
+        s = s,
+        v = v,
+    ),
     tags = ["fdtd"],
     tools = [":em_tables"],
-)
+) for v, s in _VARIANTS.items()]
 
-# What openEMS solves: the model's copper, from above. No solver, so the
-# default build makes it.
-genrule(
-    name = "structure_map",
-    srcs = ["//em:usb_se_model"],
-    outs = ["structure_map.svg"],
-    cmd = "m=$$(for f in $(execpaths //em:usb_se_model); do case $$f in *.json) echo $$f ;; esac; done); " +
-          "[ $$(echo \"$$m\" | wc -w) = 1 ] || { echo \"want one model .json, got: $$m\" >&2; exit 1; }; " +
-          "$(execpath :structure_svg) --model $$m --out $@",
-    tools = [":structure_svg"],
-)
+# What openEMS solves: the model's copper, from above, and in 3D (the
+# layers, the slab between them, the vias and the port, the thickness drawn
+# larger). No solver, so the default build makes them.
+[genrule(
+    name = v + "/" + fig + "_map",
+    srcs = ["//em:usb_se_model" + s],
+    outs = [v + "/" + fig + "_map.svg"],
+    cmd = _JSON.format(s = s) + "$(execpath :" + tool + ") --model $$m --out $@",
+    tools = [":" + tool],
+) for v, s in _VARIANTS.items() for fig, tool in [
+    ("structure", "structure_svg"),
+    ("model3d", "model3d_svg"),
+]]
 
-svg_png(
-    name = "structure",
-    src = ":structure_map",
+[svg_png(
+    name = v + "/structure",
+    src = ":" + v + "/structure_map",
     width = _HALF,
-)
+) for v in _VARIANTS]
 
-# The same model in 3D: the layers, the slab between them, the vias and
-# the ports, the thickness drawn larger. Full width.
-genrule(
-    name = "model3d_map",
-    srcs = ["//em:usb_se_model"],
-    outs = ["model3d_map.svg"],
-    cmd = "m=$$(for f in $(execpaths //em:usb_se_model); do case $$f in *.json) echo $$f ;; esac; done); " +
-          "[ $$(echo \"$$m\" | wc -w) = 1 ] || { echo \"want one model .json, got: $$m\" >&2; exit 1; }; " +
-          "$(execpath :model3d_svg) --model $$m --out $@",
-    tools = [":model3d_svg"],
-)
-
-svg_png(
-    name = "model3d",
-    src = ":model3d_map",
+[svg_png(
+    name = v + "/model3d",
+    src = ":" + v + "/model3d_map",
     width = _FULL,
+) for v in _VARIANTS]
+
+filegroup(
+    name = "figures",
+    srcs = [":" + v + "/" + fig for v in _VARIANTS for fig in [
+        "model3d",
+        "structure",
+    ]],
 )
 
 filegroup(
     name = "book_outputs",
-    srcs = [
-        ":model3d",
-        ":structure",
-        ":tables",
-    ],
+    srcs = [":figures"] + [":tables_" + v for v in _VARIANTS],
     tags = ["fdtd"],
 )
 
@@ -120,32 +128,41 @@ py_test(
     name = "em_figures_test",
     size = "small",
     srcs = ["em_figures_test.py"],
-    data = [
-        ":model3d",
-        ":structure",
-    ],
-    env = {"FIGURES": "$(rootpaths :model3d) $(rootpaths :structure)"},
+    data = [":figures"],
+    env = {"FIGURES": "$(rootpaths :figures)"},
     main = "em_figures_test.py",
 )
 
-# The tables against the sim's own files.
-py_test(
-    name = "em_book_test",
+# Each variant's tables against its sim's own files.
+[py_test(
+    name = "em_book_test_" + v,
     size = "small",
     srcs = [
         "em_book_test.py",
         "em_tables.py",
     ],
     data = [
-        ":book_outputs",
-        "//em:usb_se_sim",
+        ":tables_" + v,
+        "//em:usb_se_sim" + s,
     ],
     env = {
-        "BOOK_FILES": "$(rootpaths :book_outputs)",
-        "SIM_DIR": "$(rootpath //em:usb_se_sim)",
+        "BOOK_FILES": "$(rootpaths :tables_" + v + ")",
+        "SIM_DIR": "$(rootpath //em:usb_se_sim" + s + ")",
+        "SIM_NAME": "usb_se_sim" + s,
     },
     imports = ["."],
     main = "em_book_test.py",
+    tags = ["fdtd"],
+) for v, s in _VARIANTS.items()]
+
+# Before against after: the same setup, and the pour shows.
+py_test(
+    name = "em_compare_test",
+    size = "small",
+    srcs = ["em_compare_test.py"],
+    data = [":tables_" + v for v in _VARIANTS],
+    env = {"BOOK_FILES": " ".join(["$(rootpaths :tables_" + v + ")" for v in _VARIANTS])},
+    main = "em_compare_test.py",
     tags = ["fdtd"],
 )
 
