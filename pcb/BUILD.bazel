@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 
 # SPDX-License-Identifier: Apache-2.0
@@ -119,10 +120,17 @@ kicad_pcb(
 # Freerouting leaves GND to its pour, a plane in its eyes, so GND stays
 # unrouted until the fill below; :drc_test fails if the pour leaves any
 # pad unconnected.
+#
+# The route is committed (issue #46): Freerouting gave two routes from the
+# same inputs, so the build imports sensor_routed.ses instead of routing
+# again. The import fails if the parts moved since the route, and the DRC
+# and parity tests fail if a rule, a footprint or a net changed. Then route
+# both boards again; DESIGN.md gives the commands.
 kicad_autoroute(
     name = "sensor_routed",
     allow_unrouted = True,
     pcb = ":placed",
+    ses = "sensor_routed.ses",
 )
 
 filegroup(
@@ -177,6 +185,18 @@ kicad_pcb(
 kicad_autoroute(
     name = "sensor_nopour",
     pcb = ":placed_nopour",
+    ses = "sensor_nopour.ses",
+)
+
+# The committed routes fit today's placement: building the boards checks
+# each session against its own placement, and fails if they differ.
+# drc_test, drc_nopour_test and the parity tests check the rest.
+build_test(
+    name = "ses_fit_test",
+    targets = [
+        ":sensor_nopour",
+        ":sensor_routed",
+    ],
 )
 
 kicad_pcb(
