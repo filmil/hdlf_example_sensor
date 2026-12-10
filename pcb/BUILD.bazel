@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 
 # SPDX-License-Identifier: Apache-2.0
@@ -119,10 +120,19 @@ kicad_pcb(
 # Freerouting leaves GND to its pour, a plane in its eyes, so GND stays
 # unrouted until the fill below; :drc_test fails if the pour leaves any
 # pad unconnected.
+#
+# The route is committed (issue #46): Freerouting gave two routes from the
+# same inputs, so the build imports sensor_routed.ses instead of routing
+# again. The import fails if the placement changed since the route; then
+# route again with
+#   bazel build //pcb:sensor_routed --output_groups=reroute
+# and install -m 644 the new bazel-bin/pcb/sensor_routed.fresh.ses over
+# pcb/sensor_routed.ses. The same holds for :sensor_nopour.
 kicad_autoroute(
     name = "sensor_routed",
     allow_unrouted = True,
     pcb = ":placed",
+    ses = "sensor_routed.ses",
 )
 
 filegroup(
@@ -177,6 +187,17 @@ kicad_pcb(
 kicad_autoroute(
     name = "sensor_nopour",
     pcb = ":placed_nopour",
+    ses = "sensor_nopour.ses",
+)
+
+# The committed routes fit today's placement: building the boards checks
+# each session against its own placement, and fails if they differ.
+build_test(
+    name = "ses_fit_test",
+    targets = [
+        ":sensor_nopour",
+        ":sensor_routed",
+    ],
 )
 
 kicad_pcb(

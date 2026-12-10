@@ -60,7 +60,14 @@ layer, an unfilled zone that gen.py writes; the keep-outs (screw heads,
 under the sensor) stay clear of it. Freerouting routes the board
 (`kicad_autoroute` of hdlf_rules_kicad), with JLCPCB's clearance from the
 `fab_rules` file. It leaves GND to the pour, a plane in its eyes, so the
-routing allows unrouted connections. Then `kicad_fill_zones` fills the
+routing allows unrouted connections. The route is committed, as
+`pcb/sensor_routed.ses` (and `pcb/sensor_nopour.ses`), because Freerouting
+once gave two routes from the same inputs (issue #46). The build imports
+the committed route; `ses_fit_test` fails if the placement changed since
+it. Then route again with
+`bazel build //pcb:sensor_routed --output_groups=reroute`, and
+`install -m 644` the new `bazel-bin/pcb/sensor_routed.fresh.ses` over
+`pcb/sensor_routed.ses`. Then `kicad_fill_zones` fills the
 pour with KiCad's own filler, keeping the larger of the zone's own
 clearance (0.3 mm) and JLCPCB's rules, into `sensor.kicad_pcb`;
 `drc_test` fails if the pour leaves any pad unconnected. The pour gives
